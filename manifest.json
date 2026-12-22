@@ -1,0 +1,10 @@
+{
+  "name": "AI Football Tactical Analysis Studio",
+  "short_name": "Tactical Studio",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#071522",
+  "theme_color": "#071522",
+  "orientation": "any",
+  "icons": []
+}

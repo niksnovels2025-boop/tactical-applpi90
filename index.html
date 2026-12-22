@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <meta name="theme-color" content="#071522" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>AI Football Tactical Analysis Studio v4</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #071522;
+      --panel: rgba(12, 31, 51, 0.92);
+      --panel-2: #102a43;
+      --border: #1e3a5f;
+      --text: #f0f4f8;
+      --muted: #9fb3c8;
+      --accent: #00e676;
+      --accent-2: #f5b942;
+      --danger: #ff5252;
+    }
+    * { box-sizing: border-box; font-family: 'Vazirmatn', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+    }
+
+    /* Top Compact Bar */
+    header {
+      background: var(--panel); border-bottom: 1px solid var(--border);
+      padding: 4px 8px; display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; flex-shrink: 0; overflow-x: auto; white-space: nowrap; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 12px; color: var(--accent); flex-shrink: 0; }
+    .header-actions { display: flex; gap: 4px; align-items: center; }
+
+    button, select, input[type="text"], input[type="number"], input[type="password"] {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 4px 7px; font-size: 10.5px; cursor: pointer; flex-shrink: 0;
+    }
+    button:hover { border-color: var(--accent); }
+    button.active { background: var(--accent); color: #05131f; font-weight: 700; border-color: var(--accent); }
+    button.gold { background: var(--accent-2); color: #05131f; font-weight: 700; border-color: var(--accent-2); }
+    button.danger { background: rgba(255,82,82,0.18); border-color: var(--danger); color: #ffb3b3; }
+
+    /* Full-screen VLC-like Stage */
+    .stage-wrap {
+      flex: 1; position: relative; display: flex; align-items: stretch; justify-content: stretch;
+      background: #040b12; overflow: hidden; touch-action: none; width: 100%; height: 100%;
+    }
+    canvas#board {
+      width: 100%; height: 100%; display: block; touch-action: none; background: #145a32;
+    }
+
+    /* Floating Left Corner Tool Drawer (clean, collapsible, never blocks center) */
+    .left-dock {
+      position: absolute; top: 8px; left: 8px; z-index: 15;
+      display: flex; flex-direction: column; gap: 4px; max-height: calc(100% - 16px);
+    }
+    .dock-toggle {
+      background: var(--panel); border: 1px solid var(--accent); color: var(--accent);
+      font-weight: 700; padding: 5px 9px; border-radius: 9px; backdrop-filter: blur(8px);
+    }
+    .dock-panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+      backdrop-filter: blur(8px); width: 156px; max-height: 72vh;
+    }
+    .tool-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+    .tool-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 5px 2px; font-size: 9px; gap: 2px; border-radius: 7px;
+    }
+    .tool-btn span.ico { font-size: 14px; }
+
+    /* Floating Right Inspector Drawer (collapsible) */
+    .right-dock {
+      position: absolute; top: 8px; right: 8px; z-index: 15;
+      display: flex; flex-direction: column; gap: 4px; align-items: flex-end; max-height: calc(100% - 16px);
+    }
+    .inspector {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      width: 230px; max-height: 72vh; overflow-y: auto; backdrop-filter: blur(8px);
+      display: flex; flex-direction: column;
+    }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); }
+    .tab-btn { flex: 1; border: none; border-radius: 0; padding: 7px 3px; font-size: 10px; background: transparent; color: var(--muted); }
+    .tab-btn.active { background: var(--panel-2); color: var(--accent); border-bottom: 2px solid var(--accent); }
+    .tab-content { padding: 7px; display: none; flex-direction: column; gap: 6px; }
+    .tab-content.active { display: flex; }
+
+    .group { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .group label { font-size: 10px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+    .check-row { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text); cursor: pointer; }
+    .row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+    .row > * { flex: 1; }
+    .layer-item {
+      display: flex; justify-content: space-between; align-items: center; padding: 4px 6px;
+      background: var(--panel-2); border-radius: 6px; font-size: 10px; border: 1px solid transparent; cursor: pointer;
+    }
+    .layer-item.selected { border-color: var(--accent); }
+    .chat-box {
+      min-height: 90px; max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
+      background: #050d16; padding: 6px; border-radius: 6px; border: 1px solid var(--border);
+    }
+    .msg { padding: 6px; border-radius: 6px; font-size: 10px; line-height: 1.5; white-space: pre-wrap; }
+    .msg.user { background: #163a5f; align-self: flex-start; }
+    .msg.ai { background: #0e2a23; border: 1px solid rgba(0,230,118,0.25); align-self: flex-end; }
+
+    /* Compact Bottom Media Strip (VLC style) */
+    .vlc-bar {
+      position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); z-index: 15;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 11px;
+      padding: 4px 8px; display: flex; align-items: center; gap: 4px;
+      max-width: 96vw; overflow-x: auto; white-space: nowrap; backdrop-filter: blur(8px);
+    }
+    .toast {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 30;
+      background: rgba(7,21,34,0.92); border: 1px solid var(--accent); color: var(--text);
+      padding: 8px 14px; border-radius: 10px; font-size: 12px; pointer-events: none;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header>
+    <div class="brand">⚽ Studio v4</div>
+    <div class="header-actions">
+      <button id="btnUploadImg" class="gold">🖼️ عکس</button>
+      <input type="file" id="imgInput" accept="image/*" class="hidden" />
+      <button id="btnUploadVid">🎬 ویدیو</button>
+      <input type="file" id="vidInput" accept="video/*" class="hidden" />
+      <select id="bgMode">
+        <option value="full">زمین کامل</option>
+        <option value="half">نیم‌زمین</option>
+        <option value="transparent">شفاف</option>
+      </select>
+      <button id="btnLockBg">🔓 قفل</button>
+      <button id="btnSaveJson">💾</button>
+      <button id="btnLoadJson">📂</button>
+      <input type="file" id="jsonInput" accept=".json" class="hidden" />
+      <button id="btnExportPng">PNG</button>
+      <button id="btnExportJpg">JPG</button>
+    </div>
+  </header>
+
+  <!-- Full-Screen VLC-like Stage -->
+  <div class="stage-wrap" id="stageWrap">
+    <canvas id="board" width="1280" height="720"></canvas>
+
+    <!-- Left Corner Tools (Collapsible) -->
+    <div class="left-dock">
+      <button class="dock-toggle" id="btnToggleTools">🛠️ ابزارها</button>
+      <div class="dock-panel" id="toolsPanel">
+        <div class="tool-grid">
+          <button class="tool-btn active" data-tool="select"><span class="ico">✋</span>انتخاب</button>
+          <button class="tool-btn" data-tool="circle"><span class="ico">⭕</span>دایره</button>
+          <button class="tool-btn" data-tool="line"><span class="ico">➖</span>خط</button>
+          <button class="tool-btn" data-tool="arrow"><span class="ico">➡️</span>فلش</button>
+          <button class="tool-btn" data-tool="zone"><span class="ico">🟩</span>منطقه</button>
+          <button class="tool-btn" data-tool="connect"><span class="ico">🔗</span>اتصال</button>
+          <button class="tool-btn" data-tool="playerA"><span class="ico">🔵</span>تیم A</button>
+          <button class="tool-btn" data-tool="playerB"><span class="ico">🔴</span>تیم B</button>
+          <button class="tool-btn" data-tool="ball"><span class="ico">⚽</span>توپ</button>
+          <button class="tool-btn" data-tool="text"><span class="ico">🔤</span>متن</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Corner Inspector (Collapsed by default for huge view) -->
+    <div class="right-dock">
+      <button class="dock-toggle" id="btnToggleInspector">☰ پنل</button>
+      <div class="inspector hidden" id="inspectorPanel">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="props">لایه‌ها</button>
+          <button class="tab-btn" data-tab="anim">انیمیشن</button>
+          <button class="tab-btn" data-tab="ai">AI</button>
+        </div>
+
+        <div class="tab-content active" id="tab-props">
+          <div class="group" id="selectedProps">
+            <div style="font-size:10.5px;font-weight:700;color:var(--accent);">ویژگی آیتم</div>
+            <div id="noSelMsg" style="font-size:10px;color:var(--muted);">آیتمی انتخاب نشده.</div>
+            <div id="selControls" class="hidden" style="display:flex;flex-direction:column;gap:4px;">
+              <label>برچسب <input type="text" id="propLabel" /></label>
+              <label>شماره <input type="text" id="propNum" style="width:55px;" /></label>
+              <label>رنگ <input type="color" id="propColor" /></label>
+              <button id="btnDeleteSel" class="danger">🗑️ حذف</button>
+            </div>
+          </div>
+          <div class="group">
+            <div style="font-size:10.5px;font-weight:700;">چرخش بوم (0–360°)</div>
+            <input type="range" id="rotSlider" min="0" max="360" value="0" />
+          </div>
+          <div class="group">
+            <div style="font-size:10.5px;font-weight:700;">لایه‌ها (<span id="layerCount">0</span>)</div>
+            <div id="layerList" style="display:flex;flex-direction:column;gap:3px;"></div>
+          </div>
+        </div>
+
+        <div class="tab-content" id="tab-anim">
+          <div class="group">
+            <div class="row">
+              <button id="btnSetStart">شروع</button>
+              <button id="btnSetEnd">پایان</button>
+            </div>
+            <div class="row">
+              <button id="btnPlayAnim" class="gold">▶ پخش</button>
+              <button id="btnStopAnim">⏹</button>
+            </div>
+            <label>مدت (ثانیه) <input type="number" id="animDur" value="2.5" step="0.5" min="0.5" max="15" style="width:55px;" /></label>
+            <input type="range" id="animProgress" min="0" max="100" value="0" />
+            <div class="row">
+              <button id="btnAddKeyframe">➕ فریم ویدیو</button>
+              <button id="btnClearKeyframes" class="danger">پاک</button>
+            </div>
+            <div id="kfInfo" style="font-size:9.5px;color:var(--muted);">فریم‌ها: 0</div>
+          </div>
+          <button id="btnRecWebm" class="danger">● ضبط WebM</button>
+        </div>
+
+        <div class="tab-content" id="tab-ai">
+          <div class="group">
+            <label>کلید Gemini <input type="password" id="apiKeyInput" placeholder="AIza..." style="width:100%;" /></label>
+            <button id="btnSaveKey">ذخیره کلید</button>
+          </div>
+          <div class="group">
+            <label>تیم A <input type="color" id="aiColorA" value="#1e88e5" /></label>
+            <label>تیم B <input type="color" id="aiColorB" value="#e53935" /></label>
+            <label class="check-row"><input type="checkbox" id="chkMaskPlayers" checked /> پوشاندن بازیکنان (امن)</label>
+            <button id="btnAutoPlace" class="gold">✨ تشخیص و دایره</button>
+            <button id="btnDetectPlayers">🧠 تحلیل تاکتیک</button>
+          </div>
+          <div class="chat-box" id="chatBox">
+            <div class="msg ai">کلید Gemini را ذخیره کن تا بازیکنان را تشخیص و جایگزین کنم.</div>
+          </div>
+          <div class="row">
+            <input type="text" id="chatInput" placeholder="سؤال..." />
+            <button id="btnSendChat" class="active">ارسال</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom VLC Controls -->
+    <div class="vlc-bar">
+      <button id="btnRotLeft">↺ 90°</button>
+      <button id="btnRotRight">↻ 90°</button>
+      <button id="btnZoomOut">−</button>
+      <span id="zoomLabel" style="font-size:10px;min-width:34px;text-align:center;">100%</span>
+      <button id="btnZoomIn">+</button>
+      <button id="btnResetView">ریست</button>
+      <button id="btnVidPlay">▶/⏸</button>
+      <button id="btnVidPrev">⏪</button>
+      <button id="btnVidNext">⏩</button>
+      <button id="btnFitMedia">⛶ پرکردن</button>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+  </div>
+
+  <video id="bgVideo" class="hidden" playsinline muted></video>
+
+  <script>
+    const AUTOSAVE_KEY = 'tactical_studio_autosave_v4';
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const bgVideo = document.getElementById('bgVideo');
+    const stageWrap = document.getElementById('stageWrap');
+
+    let state = {
+      tool: 'select',
+      bgMode: 'full',
+      bgLocked: false,
+      bgImage: null,
+      mediaAspect: 16 / 9,
+      fitMode: 'contain',
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      rotation: 0,
+      items: [],
+      links: [],
+      selectedId: null,
+      connectSourceId: null,
+      startFrame: null,
+      endFrame: null,
+      videoKeyframes: [],
+      isAnimating: false,
+      maskPlayers: true
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(showToast._tm);
+      showToast._tm = setTimeout(() => t.classList.add('hidden'), 1800);
+    }
+
+    function resizeCanvasToStage() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = stageWrap.getBoundingClientRect();
+      const w = Math.max(320, Math.floor(rect.width));
+      const h = Math.max(240, Math.floor(rect.height));
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      render();
+    }
+    window.addEventListener('resize', resizeCanvasToStage);
+
+    document.getElementById('btnToggleTools').addEventListener('click', () => {
+      document.getElementById('toolsPanel').classList.toggle('hidden');
+    });
+    document.getElementById('btnToggleInspector').addEventListener('click', () => {
+      document.getElementById('inspectorPanel').classList.toggle('hidden');
+    });
+
+    function autoSave() {
+      try {
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({
+          items: state.items, links: state.links, videoKeyframes: state.videoKeyframes, maskPlayers: state.maskPlayers
+        }));
+      } catch (e) {}
+    }
+    function loadAutoSave() {
+      try {
+        const raw = localStorage.getItem(AUTOSAVE_KEY);
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (Array.isArray(d.items)) state.items = d.items;
+        if (Array.isArray(d.links)) state.links = d.links;
+        if (Array.isArray(d.videoKeyframes)) state.videoKeyframes = d.videoKeyframes;
+        if (typeof d.maskPlayers === 'boolean') { state.maskPlayers = d.maskPlayers; document.getElementById('chkMaskPlayers').checked = d.maskPlayers; }
+        document.getElementById('kfInfo').textContent = `فریم‌ها: ${state.videoKeyframes.length}`;
+      } catch (e) {}
+    }
+
+    document.getElementById('chkMaskPlayers').addEventListener('change', e => { state.maskPlayers = e.target.checked; autoSave(); render(); });
+
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.tool = btn.dataset.tool;
+        state.connectSourceId = null;
+      });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    document.getElementById('bgMode').addEventListener('change', e => { state.bgMode = e.target.value; render(); });
+    document.getElementById('btnLockBg').addEventListener('click', e => {
+      state.bgLocked = !state.bgLocked;
+      e.target.textContent = state.bgLocked ? '🔒 قفل' : '🔓 قفل';
+    });
+
+    document.getElementById('btnRotLeft').addEventListener('click', () => { state.rotation = (state.rotation - 90 + 360) % 360; syncView(); });
+    document.getElementById('btnRotRight').addEventListener('click', () => { state.rotation = (state.rotation + 90) % 360; syncView(); });
+    document.getElementById('rotSlider').addEventListener('input', e => { state.rotation = Number(e.target.value); syncView(); });
+    document.getElementById('btnZoomIn').addEventListener('click', () => { state.zoom = Math.min(5, state.zoom + 0.2); syncView(); });
+    document.getElementById('btnZoomOut').addEventListener('click', () => { state.zoom = Math.max(0.4, state.zoom - 0.2); syncView(); });
+    document.getElementById('btnResetView').addEventListener('click', () => { state.zoom = 1; state.panX = 0; state.panY = 0; state.rotation = 0; state.fitMode = 'contain'; syncView(); });
+    document.getElementById('btnFitMedia').addEventListener('click', () => {
+      state.fitMode = state.fitMode === 'contain' ? 'cover' : 'contain';
+      showToast(state.fitMode === 'cover' ? 'حالت پرکردن صفحه' : 'حالت کامل بدون برش');
+      render();
+    });
+
+    function syncView() {
+      document.getElementById('zoomLabel').textContent = Math.round(state.zoom * 100) + '%';
+      document.getElementById('rotSlider').value = state.rotation;
+      render();
+    }
+
+    document.getElementById('btnUploadImg').addEventListener('click', () => document.getElementById('imgInput').click());
+    document.getElementById('imgInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          state.bgImage = img;
+          state.mediaAspect = (img.naturalWidth || 16) / (img.naturalHeight || 9);
+          bgVideo.removeAttribute('src');
+          state.zoom = 1; state.panX = 0; state.panY = 0;
+          syncView();
+          showToast('عکس با موفقیت بارگذاری شد');
+        };
+        img.onerror = () => showToast('خطا در خواندن فایل عکس');
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btnUploadVid').addEventListener('click', () => document.getElementById('vidInput').click());
+    document.getElementById('vidInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      bgVideo.src = url;
+      bgVideo.onloadedmetadata = () => {
+        state.mediaAspect = (bgVideo.videoWidth || 16) / (bgVideo.videoHeight || 9);
+        state.bgImage = null;
+        render();
+        showToast('ویدیو آماده شد');
+      };
+      e.target.value = '';
+    });
+
+    function applyVideoTracking() {
+      if (!state.videoKeyframes.length || !bgVideo.src) return;
+      const t = bgVideo.currentTime;
+      const sorted = [...state.videoKeyframes].sort((a,b) => a.time - b.time);
+      let prev = sorted[0], next = sorted[sorted.length - 1];
+      for (let i = 0; i < sorted.length - 1; i++) {
+        if (t >= sorted[i].time && t <= sorted[i+1].time) { prev = sorted[i]; next = sorted[i+1]; break; }
+      }
+      const ratio = (next.time === prev.time) ? 0 : Math.max(0, Math.min(1, (t - prev.time) / (next.time - prev.time)));
+      state.items.forEach(it => {
+        const p = prev.items.find(k => k.id === it.id), n = next.items.find(k => k.id === it.id);
+        if (p && n) { it.x = p.x + (n.x - p.x)*ratio; it.y = p.y + (n.y - p.y)*ratio; }
+      });
+    }
+
+    document.getElementById('btnVidPlay').addEventListener('click', () => {
+      if (!bgVideo.src) return showToast('ابتدا ویدیو انتخاب کنید');
+      if (bgVideo.paused) { bgVideo.play().catch(()=>{}); tickVideo(); } else { bgVideo.pause(); }
+    });
+    document.getElementById('btnVidPrev').addEventListener('click', () => { bgVideo.pause(); bgVideo.currentTime = Math.max(0, bgVideo.currentTime - 1/30); setTimeout(() => { applyVideoTracking(); render(); }, 60); });
+    document.getElementById('btnVidNext').addEventListener('click', () => { bgVideo.pause(); bgVideo.currentTime += 1/30; setTimeout(() => { applyVideoTracking(); render(); }, 60); });
+    function tickVideo() { if (!bgVideo.paused && !bgVideo.ended) { applyVideoTracking(); render(); requestAnimationFrame(tickVideo); } }
+
+    document.getElementById('btnAddKeyframe').addEventListener('click', () => {
+      state.videoKeyframes.push({ time: bgVideo.currentTime || 0, items: state.items.map(i => ({ id: i.id, x: i.x, y: i.y })) });
+      document.getElementById('kfInfo').textContent = `فریم‌ها: ${state.videoKeyframes.length}`;
+      autoSave(); showToast('فریم ثبت شد');
+    });
+    document.getElementById('btnClearKeyframes').addEventListener('click', () => {
+      state.videoKeyframes = []; document.getElementById('kfInfo').textContent = 'فریم‌ها: 0'; autoSave();
+    });
+
+    function getMediaRect() {
+      const cw = canvas.width, ch = canvas.height;
+      const aspect = state.mediaAspect || (16/9);
+      let rw = cw, rh = ch;
+      if (state.fitMode === 'cover') {
+        if (cw / ch > aspect) { rw = cw; rh = cw / aspect; } else { rh = ch; rw = ch * aspect; }
+      } else {
+        if (cw / ch > aspect) { rh = ch; rw = ch * aspect; } else { rw = cw; rh = cw / aspect; }
+      }
+      return { x: (cw - rw) / 2, y: (ch - rh) / 2, w: rw, h: rh };
+    }
+
+    function getCanvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+      const cx = (e.clientX - rect.left) * sx, cy = (e.clientY - rect.top) * sy;
+      let dx = cx - canvas.width / 2 - state.panX, dy = cy - canvas.height / 2 - state.panY;
+      const rad = -state.rotation * Math.PI / 180;
+      const rx = (dx * Math.cos(rad) - dy * Math.sin(rad)) / state.zoom;
+      const ry = (dx * Math.sin(rad) + dy * Math.cos(rad)) / state.zoom;
+      return { x: rx + canvas.width / 2, y: ry + canvas.height / 2 };
+    }
+
+    function hitTest(pt) {
+      return [...state.items].reverse().find(it => {
+        if (it.type === 'circle') { const r = it.r || 36; return Math.abs(Math.hypot(it.x - pt.x, it.y - pt.y) - r) <= 22 || Math.hypot(it.x - pt.x, it.y - pt.y) <= 24; }
+        if (it.type === 'player' || it.type === 'ball') return Math.hypot(it.x - pt.x, it.y - pt.y) <= 32;
+        if (it.type === 'text') return Math.hypot(it.x - pt.x, it.y - pt.y) <= 42;
+        if (it.type === 'zone') return pt.x >= Math.min(it.x, it.x2) && pt.x <= Math.max(it.x, it.x2) && pt.y >= Math.min(it.y, it.y2) && pt.y <= Math.max(it.y, it.y2);
+        if (it.type === 'line' || it.type === 'arrow') {
+          const d = Math.hypot(it.x2 - it.x, it.y2 - it.y) || 1;
+          const t = Math.max(0, Math.min(1, ((pt.x - it.x)*(it.x2 - it.x) + (pt.y - it.y)*(it.y2 - it.y)) / (d*d)));
+          return Math.hypot(pt.x - (it.x + t*(it.x2 - it.x)), pt.y - (it.y + t*(it.y2 - it.y))) <= 18;
+        }
+        return false;
+      });
+    }
+
+    const activePointers = new Map();
+    let pinchStartDist = 0, pinchStartAngle = 0, pinchStartZoom = 1, pinchStartRot = 0;
+    let draggingItem = null, isPanning = false, dragStart = null, tempShape = null;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        pinchStartAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        pinchStartZoom = state.zoom;
+        pinchStartRot = state.rotation;
+        draggingItem = null; isPanning = false;
+        return;
+      }
+
+      const pt = getCanvasPoint(e);
+      if (state.tool === 'connect') {
+        const hit = hitTest(pt); if (!hit) return;
+        if (!state.connectSourceId) { state.connectSourceId = hit.id; state.selectedId = hit.id; updatePropsUI(); render(); showToast('حالا روی مقصد بزن'); }
+        else if (state.connectSourceId !== hit.id) { state.links.push({ id: Date.now()+Math.random(), fromId: state.connectSourceId, toId: hit.id, color: '#00e676', width: 3 }); state.connectSourceId = null; autoSave(); render(); showToast('متصل شد'); }
+        return;
+      }
+
+      if (state.tool === 'select') {
+        const hit = hitTest(pt);
+        if (hit) { state.selectedId = hit.id; draggingItem = hit; dragStart = pt; updatePropsUI(); render(); return; }
+        state.selectedId = null; updatePropsUI();
+        if (!state.bgLocked) { isPanning = true; dragStart = { x: e.clientX, y: e.clientY, px: state.panX, py: state.panY }; }
+        render(); return;
+      }
+
+      if (state.tool === 'playerA' || state.tool === 'playerB') {
+        const team = state.tool === 'playerA' ? 'A' : 'B';
+        const num = state.items.filter(i => i.type === 'player' && i.team === team).length + 1;
+        state.items.push({ id: Date.now()+Math.random(), type: 'player', team, x: pt.x, y: pt.y, num: String(num), label: 'بازیکن '+num, color: team==='A'?document.getElementById('aiColorA').value:document.getElementById('aiColorB').value });
+        updatePropsUI(); autoSave(); render();
+      } else if (state.tool === 'ball') {
+        state.items.push({ id: Date.now()+Math.random(), type: 'ball', x: pt.x, y: pt.y, label: 'توپ' });
+        updatePropsUI(); autoSave(); render();
+      } else if (state.tool === 'circle') {
+        state.items.push({ id: Date.now()+Math.random(), type: 'circle', x: pt.x, y: pt.y, r: 34, color: '#00e676', label: 'دایره' });
+        updatePropsUI(); autoSave(); render();
+      } else if (state.tool === 'text') {
+        const txt = prompt('متن:', 'پرس بالا');
+        if (txt) { state.items.push({ id: Date.now()+Math.random(), type: 'text', x: pt.x, y: pt.y, label: txt, color: '#f5b942' }); updatePropsUI(); autoSave(); render(); }
+      } else if (['line','arrow','zone'].includes(state.tool)) {
+        tempShape = { id: Date.now()+Math.random(), type: state.tool, x: pt.x, y: pt.y, x2: pt.x, y2: pt.y, color: state.tool==='zone'?'#00e676':'#f5b942', label: state.tool };
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!activePointers.has(e.pointerId)) return;
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (activePointers.size === 2) {
+        const pts = [...activePointers.values()];
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const ang = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        state.zoom = Math.max(0.4, Math.min(5, pinchStartZoom * (dist / pinchStartDist)));
+        const deltaDeg = ((ang - pinchStartAngle) * 180) / Math.PI;
+        state.rotation = (pinchStartRot + deltaDeg + 360) % 360;
+        syncView();
+        return;
+      }
+
+      if (draggingItem) {
+        const pt = getCanvasPoint(e);
+        const dx = pt.x - dragStart.x, dy = pt.y - dragStart.y;
+        draggingItem.x += dx; draggingItem.y += dy;
+        if (draggingItem.x2 !== undefined) { draggingItem.x2 += dx; draggingItem.y2 += dy; }
+        dragStart = pt; render();
+      } else if (isPanning) {
+        state.panX = dragStart.px + (e.clientX - dragStart.x) * (canvas.width / canvas.getBoundingClientRect().width);
+        state.panY = dragStart.py + (e.clientY - dragStart.y) * (canvas.height / canvas.getBoundingClientRect().height);
+        render();
+      } else if (tempShape) {
+        const pt = getCanvasPoint(e); tempShape.x2 = pt.x; tempShape.y2 = pt.y; render();
+      }
+    });
+
+    function clearPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (tempShape) { state.items.push(tempShape); state.selectedId = tempShape.id; tempShape = null; updatePropsUI(); autoSave(); render(); }
+      if (draggingItem) { autoSave(); }
+      draggingItem = null; isPanning = false;
+    }
+    window.addEventListener('pointerup', clearPointer);
+    window.addEventListener('pointercancel', clearPointer);
+
+    function updatePropsUI() {
+      const sel = state.items.find(i => i.id === state.selectedId);
+      const noSel = document.getElementById('noSelMsg'), ctrl = document.getElementById('selControls');
+      if (!sel) { noSel.classList.remove('hidden'); ctrl.classList.add('hidden'); }
+      else {
+        noSel.classList.add('hidden'); ctrl.classList.remove('hidden');
+        document.getElementById('propLabel').value = sel.label || '';
+        document.getElementById('propNum').value = sel.num || '';
+        document.getElementById('propColor').value = sel.color || '#00e676';
+      }
+      const list = document.getElementById('layerList'); list.innerHTML = '';
+      document.getElementById('layerCount').textContent = state.items.length;
+      [...state.items].reverse().forEach(it => {
+        const div = document.createElement('div');
+        div.className = 'layer-item' + (it.id === state.selectedId ? ' selected' : '');
+        div.textContent = (it.num ? `#${it.num} ` : '') + (it.label || it.type);
+        div.onclick = () => { state.selectedId = it.id; updatePropsUI(); render(); };
+        list.appendChild(div);
+      });
+    }
+
+    document.getElementById('propLabel').addEventListener('input', e => { const s = state.items.find(i=>i.id===state.selectedId); if(s){ s.label=e.target.value; updatePropsUI(); autoSave(); render(); }});
+    document.getElementById('propNum').addEventListener('input', e => { const s = state.items.find(i=>i.id===state.selectedId); if(s){ s.num=e.target.value; updatePropsUI(); autoSave(); render(); }});
+    document.getElementById('propColor').addEventListener('input', e => { const s = state.items.find(i=>i.id===state.selectedId); if(s){ s.color=e.target.value; autoSave(); render(); }});
+    document.getElementById('btnDeleteSel').addEventListener('click', () => {
+      state.links = state.links.filter(l => l.fromId !== state.selectedId && l.toId !== state.selectedId);
+      state.items = state.items.filter(i => i.id !== state.selectedId);
+      state.selectedId = null; updatePropsUI(); autoSave(); render();
+    });
+
+    function drawPitch(r) {
+      if (state.bgMode === 'transparent') return;
+      ctx.fillStyle = '#145a32'; ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 3;
+      const p = 24;
+      ctx.strokeRect(r.x+p, r.y+p, r.w-2*p, r.h-2*p);
+      if (state.bgMode === 'full') {
+        ctx.beginPath(); ctx.moveTo(r.x+r.w/2, r.y+p); ctx.lineTo(r.x+r.w/2, r.y+r.h-p); ctx.stroke();
+        ctx.beginPath(); ctx.arc(r.x+r.w/2, r.y+r.h/2, Math.min(r.w, r.h)*0.12, 0, Math.PI*2); ctx.stroke();
+      }
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(canvas.width/2 + state.panX, canvas.height/2 + state.panY);
+      ctx.rotate(state.rotation * Math.PI / 180);
+      ctx.scale(state.zoom, state.zoom);
+      ctx.translate(-canvas.width/2, -canvas.height/2);
+
+      const mr = getMediaRect();
+      if (state.bgImage) ctx.drawImage(state.bgImage, mr.x, mr.y, mr.w, mr.h);
+      else if (bgVideo.src && bgVideo.readyState >= 2) ctx.drawImage(bgVideo, mr.x, mr.y, mr.w, mr.h);
+      else drawPitch(mr);
+
+      if (state.maskPlayers && (state.bgImage || bgVideo.src)) {
+        state.items.forEach(it => {
+          if (it.type === 'player' && it.masked) {
+            ctx.save(); ctx.beginPath(); ctx.ellipse(it.x, it.y, 28, 36, 0, 0, Math.PI*2); ctx.fillStyle = '#2e7d32'; ctx.fill(); ctx.restore();
+          }
+        });
+      }
+
+      state.links.forEach(lk => {
+        const a = state.items.find(i => i.id === lk.fromId), b = state.items.find(i => i.id === lk.toId);
+        if (!a || !b) return;
+        ctx.save(); ctx.strokeStyle = lk.color || '#00e676'; ctx.lineWidth = lk.width || 3; ctx.setLineDash([8,5]);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+      });
+
+      const all = tempShape ? [...state.items, tempShape] : state.items;
+      all.forEach(it => {
+        ctx.save();
+        if (it.type === 'zone') {
+          ctx.fillStyle = (it.color || '#00e676') + '44'; ctx.strokeStyle = it.color || '#00e676'; ctx.lineWidth = 2;
+          ctx.fillRect(it.x, it.y, it.x2 - it.x, it.y2 - it.y); ctx.strokeRect(it.x, it.y, it.x2 - it.x, it.y2 - it.y);
+        } else if (it.type === 'line' || it.type === 'arrow') {
+          ctx.strokeStyle = it.color || '#f5b942'; ctx.fillStyle = it.color || '#f5b942'; ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(it.x, it.y); ctx.lineTo(it.x2, it.y2); ctx.stroke();
+          if (it.type === 'arrow') {
+            const ang = Math.atan2(it.y2 - it.y, it.x2 - it.x);
+            ctx.beginPath(); ctx.moveTo(it.x2, it.y2);
+            ctx.lineTo(it.x2 - 16*Math.cos(ang-0.45), it.y2 - 16*Math.sin(ang-0.45));
+            ctx.lineTo(it.x2 - 16*Math.cos(ang+0.45), it.y2 - 16*Math.sin(ang+0.45));
+            ctx.closePath(); ctx.fill();
+          }
+        } else if (it.type === 'circle') {
+          ctx.beginPath(); ctx.arc(it.x, it.y, it.r || 34, 0, Math.PI*2); ctx.lineWidth = it.id === state.selectedId ? 5 : 3.5; ctx.strokeStyle = it.color || '#00e676'; ctx.stroke();
+        } else if (it.type === 'player') {
+          ctx.beginPath(); ctx.arc(it.x, it.y, 20, 0, Math.PI*2); ctx.fillStyle = it.color; ctx.fill();
+          ctx.lineWidth = (it.id === state.selectedId || it.id === state.connectSourceId) ? 4 : 2;
+          ctx.strokeStyle = (it.id === state.connectSourceId) ? '#f5b942' : (it.id === state.selectedId ? '#00e676' : '#fff');
+          ctx.stroke(); ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Vazirmatn'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(it.num || '', it.x, it.y);
+        } else if (it.type === 'ball') {
+          ctx.font = '26px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('⚽', it.x, it.y);
+        } else if (it.type === 'text') {
+          ctx.font = 'bold 20px Vazirmatn'; ctx.fillStyle = it.color || '#f5b942'; ctx.textAlign = 'center'; ctx.fillText(it.label || '', it.x, it.y);
+        }
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
+    document.getElementById('btnSetStart').addEventListener('click', () => { state.startFrame = JSON.parse(JSON.stringify(state.items)); showToast('فریم شروع ثبت شد'); });
+    document.getElementById('btnSetEnd').addEventListener('click', () => { state.endFrame = JSON.parse(JSON.stringify(state.items)); showToast('فریم پایان ثبت شد'); });
+    document.getElementById('btnPlayAnim').addEventListener('click', () => {
+      if (!state.startFrame || !state.endFrame) return showToast('ابتدا شروع و پایان را ثبت کنید');
+      state.isAnimating = true; const dur = Number(document.getElementById('animDur').value)*1000, t0 = performance.now();
+      function step(now) {
+        if (!state.isAnimating) return;
+        const p = Math.min(1, (now - t0)/dur);
+        document.getElementById('animProgress').value = Math.round(p*100);
+        state.items.forEach(it => { const s = state.startFrame.find(a=>a.id===it.id), e = state.endFrame.find(a=>a.id===it.id); if(s&&e){ it.x = s.x+(e.x-s.x)*p; it.y = s.y+(e.y-s.y)*p; } });
+        render(); if (p < 1) requestAnimationFrame(step); else state.isAnimating = false;
+      }
+      requestAnimationFrame(step);
+    });
+    document.getElementById('btnStopAnim').addEventListener('click', () => { state.isAnimating = false; });
+
+    function download(href, name) { const a = document.createElement('a'); a.href = href; a.download = name; a.click(); }
+    document.getElementById('btnExportPng').addEventListener('click', () => download(canvas.toDataURL('image/png'), 'tactical-board.png'));
+    document.getElementById('btnExportJpg').addEventListener('click', () => download(canvas.toDataURL('image/jpeg', 0.95), 'tactical-board.jpg'));
+    document.getElementById('btnSaveJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ items: state.items, links: state.links, videoKeyframes: state.videoKeyframes }, null, 2)], { type: 'application/json' });
+      download(URL.createObjectURL(blob), 'tactical-project.json');
+    });
+    document.getElementById('btnLoadJson').addEventListener('click', () => document.getElementById('jsonInput').click());
+    document.getElementById('jsonInput').addEventListener('change', e => {
+      const f = e.target.files[0]; if (!f) return; const r = new FileReader();
+      r.onload = () => { const d = JSON.parse(r.result); state.items = d.items||d||[]; state.links = d.links||[]; state.videoKeyframes = d.videoKeyframes||[]; updatePropsUI(); autoSave(); render(); };
+      r.readAsText(f);
+    });
+
+    let mediaRecorder, chunks = [];
+    document.getElementById('btnRecWebm').addEventListener('click', e => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') { mediaRecorder.stop(); e.target.textContent = '● ضبط WebM'; return; }
+      chunks = []; mediaRecorder = new MediaRecorder(canvas.captureStream(30), { mimeType: 'video/webm' });
+      mediaRecorder.ondataavailable = ev => { if (ev.data.size) chunks.push(ev.data); };
+      mediaRecorder.onstop = () => download(URL.createObjectURL(new Blob(chunks, { type: 'video/webm' })), 'tactical-analysis.webm');
+      mediaRecorder.start(); e.target.textContent = '■ توقف';
+    });
+
+    const savedKey = localStorage.getItem('gemini_api_key') || '';
+    document.getElementById('apiKeyInput').value = savedKey;
+    document.getElementById('btnSaveKey').addEventListener('click', () => { localStorage.setItem('gemini_api_key', document.getElementById('apiKeyInput').value.trim()); showToast('کلید ذخیره شد'); });
+    function addMsg(text, who) { const div = document.createElement('div'); div.className = 'msg ' + who; div.textContent = text; const box = document.getElementById('chatBox'); box.appendChild(div); box.scrollTop = box.scrollHeight; }
+
+    async function callGemini(promptText) {
+      const key = localStorage.getItem('gemini_api_key');
+      if (!key) { showToast('ابتدا کلید Gemini را وارد کنید'); return null; }
+      const imgData = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+      addMsg(promptText, 'user');
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: 'image/jpeg', data: imgData } }] }] })
+        });
+        const data = await res.json();
+        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || 'پاسخی دریافت نشد.';
+        addMsg(txt, 'ai'); return txt;
+      } catch (err) { addMsg('خطا: ' + err.message, 'ai'); return null; }
+    }
+
+    document.getElementById('btnAutoPlace').addEventListener('click', async () => {
+      const txt = await callGemini('Detect football players in this image and return ONLY a valid JSON array with objects {"x":number_0_to_100,"y":number_0_to_100,"team":"A"|"B"}.');
+      if (!txt) return;
+      const m = txt.match(/\[[\s\S]*\]/); if (!m) return showToast('مختصات معتبر برنگشت');
+      const arr = JSON.parse(m[0]);
+      const cA = document.getElementById('aiColorA').value, cB = document.getElementById('aiColorB').value;
+      let nA = state.items.filter(i=>i.type==='player'&&i.team==='A').length, nB = state.items.filter(i=>i.type==='player'&&i.team==='B').length;
+      const mr = getMediaRect();
+      arr.forEach(p => {
+        const team = p.team === 'B' ? 'B' : 'A', num = team === 'A' ? ++nA : ++nB;
+        state.items.push({ id: Date.now()+Math.random(), type: 'player', team, x: mr.x + (Number(p.x)/100)*mr.w, y: mr.y + (Number(p.y)/100)*mr.h, num: String(num), label: `بازیکن ${team}-${num}`, color: team==='A'?cA:cB, masked: true });
+      });
+      updatePropsUI(); autoSave(); render(); showToast(`${arr.length} بازیکن اضافه شد`);
+    });
+
+    document.getElementById('btnSendChat').addEventListener('click', () => { const inp = document.getElementById('chatInput'); if(!inp.value.trim()) return; callGemini(inp.value.trim()); inp.value=''; });
+    document.getElementById('btnDetectPlayers').addEventListener('click', () => callGemini('موقعیت تقریبی بازیکنان، آرایش تیمی و فضاهای خالی را به فارسی تحلیل کن.'));
+
+    loadAutoSave();
+    updatePropsUI();
+    resizeCanvasToStage();
+    if ('serviceWorker' in navigator) { window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {})); }
+  </script>
+</body>
+</html>
